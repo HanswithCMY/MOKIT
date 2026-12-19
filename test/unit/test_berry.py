@@ -4,8 +4,15 @@ import shutil
 import numpy as np
 import pytest
 
-from mokit.lib import gaussian, lo, rwwfn
+from mokit.lib import gaussian, lo, rwgeom, rwwfn
 from mokit.lib.wannier import assign_wannier_centers, orbital_moments
+
+
+def test_cp2k_cell_include(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cell = tmp_path / 'structure.inc'
+    cell.write_text('&CELL\n A 10.5 0 0\n B 0 12.5 0\n C 0 0 19.0\n&END CELL\n')
+    np.testing.assert_array_equal(rwgeom.read_lat_vec_from_file(cell.name), np.diag([10.5, 12.5, 19.0]))
 
 
 @pytest.mark.parametrize('n,groups,steps', [(16, 1, 500), (137, 1, 2), (137, 19, 4)])

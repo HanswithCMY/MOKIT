@@ -49,8 +49,9 @@ pbc_loc("frame.molden", box=np.diag([15., 15., 30.]),
         wannier_npz="moments.npz")
 ```
 
-Replace the example box with the actual cell in Angstrom. A CP2K cell
-file is also accepted. Pass `old_fch="frame.fch"` to reuse a converted
+Replace the example box with the actual cell in Angstrom. A CP2K input
+or include file containing the `&CELL` section, such as `box="structure.inc"`,
+is also accepted. Pass `old_fch="frame.fch"` to reuse a converted
 wavefunction. For a matched comparison, repeat in separate output paths
 with the same input, initial guess, precision and thread count.
 
