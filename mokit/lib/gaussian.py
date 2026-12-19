@@ -529,7 +529,9 @@ def pbc_loc(molden, box, method='berry', wannier_xyz=None, ions_centers=False,
     mo_center = BOHR2ANG*np.dot(cell.lattice_vectors(), mo_dip)
     if wannier_npz is not None:
         from mokit.lib.wannier import save_moments
-        norms = np.einsum('ij,ij->j', lmo, S @ lmo)
+        # At Gamma PySCF can return a strided real view of a complex array.
+        # Pack it once so NumPy can use BLAS for all orbital norms.
+        norms = np.einsum('ij,ij->j', lmo, np.ascontiguousarray(S) @ lmo)
         save_moments(wannier_npz, cell.a.diagonal(), mo_center.T, mo_zdip.T, norms)
     if ions_centers is True:
         k = natom + nmo1
