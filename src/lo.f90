@@ -734,7 +734,7 @@ end subroutine classify_lmo
 subroutine berry(natom, nbf, nmo, maxcyc, lo_diis, bfirst, dis, mo, ao_zdip, &
                  dis_tol, conv_tol, new_mo)
  use lo_info, only: max_niter, dis_thres, conv_thres, npair, ijmap, diis, u, &
-  cayley_k, k_old, k_diis, nfile, binfile
+  cayley_k, k_old, k_diis, nfile, binfile, berry_converged
  implicit none
  integer :: k
  integer, intent(in) :: natom, nbf, nmo, maxcyc
@@ -761,6 +761,7 @@ subroutine berry(natom, nbf, nmo, maxcyc, lo_diis, bfirst, dis, mo, ao_zdip, &
  new_mo = mo; dis_thres = dis_tol; conv_thres = conv_tol
  diis = lo_diis; max_niter = maxcyc
 
+ berry_converged = (nmo == 1)
  if(nmo == 1) then
   write(6,'(A)') 'Warning from subroutine berry: only 1 orbital. No rotation.'
   return
@@ -799,6 +800,13 @@ subroutine berry(natom, nbf, nmo, maxcyc, lo_diis, bfirst, dis, mo, ao_zdip, &
   deallocate(u, cayley_k, k_old, k_diis, binfile)
  end if
 end subroutine berry
+
+! Keep the f2py return signature of berry() unchanged for existing callers.
+logical function original_berry_converged()
+ use lo_info, only: berry_converged
+ implicit none
+ original_berry_converged = berry_converged
+end function original_berry_converged
 
 ! Perform Boys orbital localization (Jacobian 2*2 rotations) on a set of MOs.
 ! The input ao_dip must be in unit Angstrom.
@@ -914,7 +922,7 @@ end subroutine pm
 
 ! perform serial 2-by-2 rotation on given MOs
 subroutine serial2by2_cmplx(nbf, nmo, coeff, mo_dipole)
- use lo_info, only: npair, ijmap, max_niter, QPI, HPI, upd_thres, conv_thres
+ use lo_info, only: npair, ijmap, max_niter, QPI, HPI, upd_thres, conv_thres, berry_converged
  implicit none
  integer :: i, j, k, m, niter
  integer, intent(in) :: nbf, nmo
@@ -991,6 +999,7 @@ subroutine serial2by2_cmplx(nbf, nmo, coeff, mo_dipole)
 
  deallocate(dipole)
  write(6,'(A,F20.8)') 'tot_change=', tot_change
+ berry_converged = (niter <= max_niter)
  call prt_loc_conv_remark(niter, max_niter, 'serial2by2_cmplx')
 end subroutine serial2by2_cmplx
 
@@ -1135,7 +1144,7 @@ end subroutine serial22berry_kernel
 ! perform serial Berry 2-by-2 Jacobi rotations on given MOs with distance considered
 subroutine serial22berry(natom, nbf, nmo, bfirst, dis, mo, mo_zdip)
  use lo_info, only: npair, max_niter, dis_thres, conv_thres, diis, ndiis, &
-  ijmap, u, k_old, cayley_k, k_diis, binfile, mo_cen, find_eff_ijmap
+  ijmap, u, k_old, cayley_k, k_diis, binfile, mo_cen, find_eff_ijmap, berry_converged
  implicit none
  integer :: i
  integer, intent(in) :: natom, nbf, nmo
@@ -1195,6 +1204,7 @@ subroutine serial22berry(natom, nbf, nmo, bfirst, dis, mo, mo_zdip)
 
  deallocate(mo_cen, mo_dis)
  write(6,'(A,F20.8)') 'tot_change=', tot_change
+ berry_converged = (i <= max_niter)
  call prt_loc_conv_remark(i, max_niter, 'serial22berry')
 end subroutine serial22berry
 

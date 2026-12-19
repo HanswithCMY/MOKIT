@@ -6,6 +6,8 @@
 *&emsp;&emsp;[在线文档](https://doc.mokit.xyz/)*
 
 # Molecular Orbital KIT (MOKIT)
+本分支的 OpenMP 加速内核、三轴展宽输出与周期性质心计算见 [Γ 点 Berry 局域化](doc/berry.md)。
+
 MOKIT提供各种小程序和模块，用以实现在常见量子化学软件间转化和传递分子轨道。除此之外，MOKIT中的`automr`程序可以进行多参考（态）量子化学方法的自动化、黑箱式计算。
 
 MOKIT中重要的小程序及其功能请见下图  

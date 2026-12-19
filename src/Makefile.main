@@ -145,7 +145,8 @@ OBJ_excited = file_op.o string_manipulate.o rw_misc.o read_ev_on.o read_gms_inp.
               math_sub.o ortho.o rwwfn.o util_wrapper.o call_qc_calc_int.o lo.f90 \
               excited.f90
 OBJ_lo = file_op.o string_manipulate.o rw_misc.o read_ev_on.o read_gms_inp.o \
-         ortho.o math_sub.o rwwfn.o util_wrapper.o call_qc_calc_int.f90 lo.f90
+         ortho.o math_sub.o rwwfn.o util_wrapper.o call_qc_calc_int.f90 lo.f90 \
+         berry_dense.f90
 OBJ_mirror_wfn = file_op.o string_manipulate.o math_sub.o util_wrapper.o \
                  read_fch.o read_natom.o rw_misc.o read_grad.o rwgeom.o mirror_wfn.f90
 OBJ_mo_svd = ortho.o math_sub.o mo_svd.f90

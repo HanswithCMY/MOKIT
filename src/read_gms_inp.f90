@@ -86,6 +86,7 @@ module lo_info
  type(mo_centers), allocatable :: mo_cen(:) ! size nmo
 
  logical :: diis = .true. ! .true./.false. for turning on/off DIIS
+ logical :: berry_converged = .false. ! status of the original Berry driver
 
 contains
 

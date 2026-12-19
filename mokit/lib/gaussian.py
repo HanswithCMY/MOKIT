@@ -357,20 +357,26 @@ def loc(fchname, idx, method='pm', alpha=True, center_xyz=None, ions_centers=Fal
 def pbc_loc(molden, box, method='berry', wannier_xyz=None, ions_centers=False,
             mo_idx=None, proj_list=None, dis_tol=27.0, conv_tol=1e-5,
             init_guess='atomic', maxcyc=1499, DIIS=False, save_lmo=False,
-            old_fch=None):
+            old_fch=None, *, berry_backend='auto', wannier_npz=None):
     '''
     Perform orbital localization for a specified set of orbitals in a given
     CP2K .molden file. The method can be either 'berry' or 'pm'.
     dis_tol=17.0/27.0 are sufficient for water / SnO2-H2O, respectively.
     Current limitations:
      1) only gamma-point; 2) only CP2K molden; 3) only Alpha spin.
-    Only cubic cells have been tested so far.
+    berry_backend='auto' uses the dense Jacobi kernel for at least 10
+    orbitals when DIIS is off and every atom pair is within dis_tol.
+    'original' selects the original algorithm. 'dense' requires the
+    accelerated path. The orbital selection and initial guess are unchanged.
+    wannier_npz optionally saves full-precision centers and the three
+    Cartesian periodic variances in an axis-aligned orthorhombic cell.
+    See doc/berry.md for array shapes, units and grouping by atom.
     dis_tol=10.0 A for Berry, water128 box
     dis_tol= 9.5 A for Berry, water512 box
     dis_tol=27.0 A for Berry, SnO2-H2O box
 
     Simple usage::
-    >>> # perform Boys orbital localization for water64 box
+    >>> # perform Berry orbital localization for water64 box
     >>> from mokit.lib.gaussian import pbc_loc
     >>> pbc_loc('water64-MOS-1_0.molden',box=np.eye(3)*12.42)
     '''
@@ -379,9 +385,13 @@ def pbc_loc(molden, box, method='berry', wannier_xyz=None, ions_centers=False,
     from mokit.lib.rwwfn import calc_dis_mat_from_coor_pbc
     from mokit.lib.rwgeom import read_lat_vec_from_file
     from mokit.lib.rwgeom import periodic_table as pt
-    from mokit.lib.lo import gen_loc_ini_guess, berry, boys, pm
+    from mokit.lib.lo import gen_loc_ini_guess, berry, pm
 
     t0 = time.perf_counter()
+    if berry_backend not in ('auto', 'original', 'dense'):
+        raise ValueError("berry_backend must be 'auto', 'original' or 'dense'")
+    if method != 'berry' and (berry_backend != 'auto' or wannier_npz is not None):
+        raise ValueError("berry_backend and wannier_npz only apply to method='berry'")
     if dis_tol < 0.1:
         raise ValueError('dis_tol must be a reasonable and positive float number')
 
@@ -397,6 +407,10 @@ def pbc_loc(molden, box, method='berry', wannier_xyz=None, ions_centers=False,
         lat_vec = read_lat_vec_from_file(box)
     else:
         raise ValueError('datatype of box cannot be identified.')
+
+    if wannier_npz is not None and (not np.array_equal(lat_vec, np.diag(lat_vec.diagonal()))
+                                    or np.any(lat_vec.diagonal() <= 0)):
+        raise ValueError('Wannier variances require a positive diagonal cell matrix')
 
     proname = molden[0:molden.rindex('.molden')]
     fchname = proname+'.fch'
@@ -463,12 +477,35 @@ def pbc_loc(molden, box, method='berry', wannier_xyz=None, ions_centers=False,
     else:
         raise ValueError("init_guess can only be 'atomic' or 'input'")
 
+    dense = False
     if method == 'berry':
-        # Note: ao_zdip is a (double) complex array with size (3,nmo,nmo)
+        # A minimum over any two sets of orbital centers is then also
+        # below dis_tol. Only in this case can we omit distance screening.
+        dense = (berry_backend != 'original' and not DIIS and nmo1 >= 10
+                 and np.max(dis) < dis_tol)
+        if berry_backend == 'dense' and not dense:
+            raise ValueError("Dense Berry requires DIIS=False, at least 10 orbitals "
+                             "and all atom pairs within dis_tol")
         ao_zdip = ft_aopair(cell, Gv=cell.reciprocal_vectors())
         ao_zdip *= cell.a.diagonal()[:, None, None]
-        lmo = berry(natom, nbf, nmo1, maxcyc, DIIS, bfirst, dis, lmo_ini[:,:nmo1],
-                    ao_zdip, dis_tol, conv_tol)
+        coeff = lmo_ini[:,:nmo1]
+        if dense:
+            from mokit.lib.lo import berry_dense
+            from mokit.lib.rwwfn import ao2mo_zdip
+            print('Berry backend: dense', flush=True)
+            rotation, converged = berry_dense(nmo1, ao2mo_zdip(nbf, nmo1, coeff, ao_zdip),
+                                              maxcyc, conv_tol)
+            if not converged:
+                raise RuntimeError(f'Dense Berry did not converge in {maxcyc} sweeps')
+            lmo = coeff @ rotation
+        else:
+            print('Berry backend: original', flush=True)
+            lmo = berry(natom, nbf, nmo1, maxcyc, DIIS, bfirst, dis, coeff,
+                        ao_zdip, dis_tol, conv_tol)
+            if wannier_npz is not None:
+                from mokit.lib.lo import original_berry_converged
+                if not original_berry_converged():
+                    raise RuntimeError(f'Original Berry did not converge in {maxcyc} sweeps')
     elif method == 'pm':
         lmo = pm(natom, nbf, nmo1, bfirst, dis, lmo_ini[:,:nmo1], S, 'mulliken',
                  dis_tol, conv_tol)
@@ -480,10 +517,20 @@ def pbc_loc(molden, box, method='berry', wannier_xyz=None, ions_centers=False,
         ao_zdip /= cell.a.diagonal()[:, None, None]
     else:
         ao_zdip = ft_aopair(cell, Gv=cell.reciprocal_vectors())
-    mo_zdip = np.einsum('ui,xuv,vi->xi', lmo, ao_zdip, lmo, optimize=True)
+    if dense:
+        # Re-evaluate on the complete AO integrals. The triangle used for
+        # rotations loses small asymmetries in numerical Fourier integrals.
+        from mokit.lib.wannier import orbital_moments
+        mo_zdip = orbital_moments(lmo, ao_zdip).T
+    else:
+        mo_zdip = np.einsum('ui,xuv,vi->xi', lmo, ao_zdip, lmo, optimize=True)
     mo_dip = -np.angle(mo_zdip)/(2*np.pi)
     mo_dip[mo_dip < 0] += 1.0
     mo_center = BOHR2ANG*np.dot(cell.lattice_vectors(), mo_dip)
+    if wannier_npz is not None:
+        from mokit.lib.wannier import save_moments
+        norms = np.einsum('ij,ij->j', lmo, S @ lmo)
+        save_moments(wannier_npz, cell.a.diagonal(), mo_center.T, mo_zdip.T, norms)
     if ions_centers is True:
         k = natom + nmo1
         elem = np.full(k, 'X ', dtype='U2')

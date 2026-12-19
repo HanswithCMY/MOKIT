@@ -6,6 +6,8 @@
 *&emsp;&emsp;[Documentation](https://doc.mokit.xyz/)*
 
 # Molecular Orbital KIT (MOKIT)
+See [Gamma-point Berry localization](doc/berry.md) for the OpenMP kernel, orbital moments and periodic centroids in this fork.
+
 MOKIT offers various utilities and modules to transform MOs among various quantum chemistry software packages. Besides, the `automr` program in MOKIT can set up and run multi-reference quantum chemistry calculations in a black-box way.
 
 A list of important utilities along with their functions are shown below  
