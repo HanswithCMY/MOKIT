@@ -15,10 +15,11 @@ def test_cp2k_cell_include(tmp_path, monkeypatch):
     np.testing.assert_array_equal(rwgeom.read_lat_vec_from_file(cell.name), np.diag([10.5, 12.5, 19.0]))
 
 
-@pytest.mark.parametrize('n,groups,steps', [(16, 1, 500), (137, 1, 2), (137, 19, 4)])
+@pytest.mark.parametrize('n,groups,steps', [(16, 1, 500), (137, 1, 2), (137, 19, 4),
+                                           (151, 3, 500)])
 def test_dense_matches_serial(n, groups, steps):
-    # Cross two 64-column boundaries. Interleaved groups also exercise
-    # skipped pivots, a partial last panel and sparse whole-row sweeps.
+    # Include partial row batches, panels and U stripes. Follow the last
+    # interleaved case through sparse sweeps all the way to convergence.
     rng = np.random.default_rng(73)
     phase = np.exp(2j*np.pi*rng.random((3, n)))
     ao = np.array([np.diag(v) for v in phase])

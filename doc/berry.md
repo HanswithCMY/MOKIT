@@ -67,14 +67,22 @@ unchanged. In particular, selecting the dense kernel does not undo a
 projection. To allow rotations between liquid and metal orbitals, retain
 the full occupied space and assign centers afterwards.
 
-The dense kernel traverses pairs in the original Jacobi order. It first
-computes the angles in a panel of 64 columns, then applies them in order to
-independent rows in parallel. When a sweep performs fewer than 12 rotations
-per orbital on average, the next sweep uses one panel per row. The kernel
-accumulates an orthogonal transformation and multiplies the input coefficients
-by it once. The single-rotation threshold comes from `lo_info`. The usual
-`conv_tol` is applied to the gain over a whole sweep. Floating-point
-rounding can affect late rotations and the final local optimum.
+The dense kernel traverses pairs in the original Jacobi order. It computes
+angles in panels of 64 columns. Entries needed by later pivots are updated
+immediately. Once a pivot row is finished, its remaining updates cannot
+affect any angle in this sweep. The kernel replays those updates and the
+orthogonal transformation in batches of 16 rows, preserving the order of
+rotations on each entry. It multiplies the input coefficients by the final
+transformation once.
+
+When neither orbital in a pair has rotated during the previous sweep or so
+far in this sweep, its two diagonal moments and cross moment are unchanged.
+The pair already failed the single-rotation threshold in `lo_info`, so the
+kernel skips that calculation. A sweep with fewer than 12 rotations per
+orbital on average switches the next sweep to one panel per row. Very
+sparse sweeps run serially to avoid OpenMP barriers. The usual `conv_tol`
+applies to the total gain over a whole sweep. Floating-point rounding can
+affect late rotations and the final local optimum.
 
 If the dense solver exhausts `maxcyc`, `pbc_loc` raises before writing
 centers or localized orbitals. Requesting `wannier_npz` also enables this
